@@ -1,4 +1,4 @@
-# Debugbar for Laravel for Rust
+# Debugbar for Laravel Rust
 
 [![crates.io](https://img.shields.io/crates/v/debugbar-for-laravel-rust.svg)](https://crates.io/crates/debugbar-for-laravel-rust)
 [![docs.rs](https://img.shields.io/docsrs/debugbar-for-laravel-rust)](https://docs.rs/debugbar-for-laravel-rust)
@@ -226,4 +226,4 @@ DEBUGBAR_TEST_DATABASE_URL=postgres://postgres@127.0.0.1/debugbar_test cargo tes
 
 ## License
 
-Debugbar for Laravel for Rust is open-sourced software licensed under the [MIT license](LICENSE.md). It is a community package and is not affiliated with Laravel.
+Debugbar for Laravel Rust is open-sourced software licensed under the [MIT license](LICENSE.md). It is a community package and is not affiliated with Laravel.
