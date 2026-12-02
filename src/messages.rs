@@ -4,7 +4,7 @@ use std::panic::Location;
 use crate::collector::Collector;
 use crate::entry::Message;
 
-/// Shows a value in the debug bar's messages tab, under a label. Does nothing when the bar is off.
+/// Shows a value in the debugbar's messages tab, under a label. Does nothing when the bar is off.
 ///
 /// ```
 /// debugbar::message("cart total", 4200);
@@ -16,7 +16,7 @@ pub fn message(label: impl Into<String>, value: impl Debug) {
     record(|| (label.into(), None), &value, location.file(), location.line());
 }
 
-/// Shows an expression and its value in the debug bar's messages tab, then gives the value back,
+/// Shows an expression and its value in the debugbar's messages tab, then gives the value back,
 /// like `dbg!`. Does nothing more than evaluate the expression when the bar is off.
 ///
 /// ```

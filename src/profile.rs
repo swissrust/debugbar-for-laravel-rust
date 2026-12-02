@@ -16,7 +16,7 @@ thread_local! {
     static PAUSES: Cell<u32> = const { Cell::new(0) };
 }
 
-/// A global allocator that counts each request's allocations for the debug bar.
+/// A global allocator that counts each request's allocations for the debugbar.
 ///
 /// Wrap the application's allocator in `src/main.rs`:
 ///
@@ -94,7 +94,7 @@ fn counted_on_this_thread() -> Option<Allocations> {
         .then(|| COUNTED.try_with(Cell::get).unwrap_or_default())
 }
 
-/// Keeps the debug bar's own allocations out of the request's count while the guard lives.
+/// Keeps the debugbar's own allocations out of the request's count while the guard lives.
 pub(crate) fn pause_counting() -> CountingPause {
     let _ = PAUSES.try_with(|pauses| pauses.set(pauses.get() + 1));
 

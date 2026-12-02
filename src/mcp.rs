@@ -39,7 +39,7 @@ pub async fn store(store: Inject<Store>, request: Request) -> laravel::Result<Re
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION),
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "debugbar-for-laravel-rust", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Reads what the application's debug bar recorded for its recent requests, jobs, commands, \
+            "instructions": "Reads what the application's debugbar recorded for its recent requests, jobs, commands, \
                              and scheduled tasks. Start with list_entries or get_insights, then get_entry with only the \
                              sections you need.",
         })),

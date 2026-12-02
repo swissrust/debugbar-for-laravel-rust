@@ -5,9 +5,9 @@
 [![tests](https://github.com/swissrust/debugbar-for-laravel-rust/actions/workflows/tests.yml/badge.svg)](https://github.com/swissrust/debugbar-for-laravel-rust/actions/workflows/tests.yml)
 [![license](https://img.shields.io/crates/l/debugbar-for-laravel-rust.svg)](LICENSE.md)
 
-See where every millisecond of a request went. A debug bar for [Laravel for Rust](https://github.com/laravel/rust-framework) that sits at the bottom of each page and shows what the request did: every query, cache hit, and outgoing call on one timeline, with the time your code ran kept apart from the time it waited.
+See where every millisecond of a request went. A debugbar for [Laravel for Rust](https://github.com/laravel/rust-framework) that sits at the bottom of each page and shows what the request did: every query, cache hit, and outgoing call on one timeline, with the time your code ran kept apart from the time it waited.
 
-![The debug bar's timeline: a request and its queries as a waterfall, each bar split into time on the thread and time waiting](https://raw.githubusercontent.com/swissrust/debugbar-for-laravel-rust/main/art/timeline.png)
+![The debugbar's timeline: a request and its queries as a waterfall, each bar split into time on the thread and time waiting](https://raw.githubusercontent.com/swissrust/debugbar-for-laravel-rust/main/art/timeline.png)
 
 - **Async-aware.** Every span is timed twice: how long it existed, and how long it was actually polled. Slow code and slow I/O stop looking the same.
 - **It tells you what is wrong.** N+1 queries, slow queries, failed operations, and code that blocks its thread are reported with the file and line.

@@ -1,9 +1,9 @@
 ---
 name: debugging-with-debugbar
-description: Reads what the debug bar recorded for the application's requests, jobs, and commands instead of guessing from the source. Use when a page or endpoint is slow, fails, or runs too many queries, and after changing a handler, query, job, or middleware to check what the change does at run time.
+description: Reads what the debugbar recorded for the application's requests, jobs, and commands instead of guessing from the source. Use when a page or endpoint is slow, fails, or runs too many queries, and after changing a handler, query, job, or middleware to check what the change does at run time.
 ---
 
-# Debugging with the Debug Bar
+# Debugging with the Debugbar
 
 The application has `debugbar-for-laravel-rust` installed. While `APP_DEBUG` is on, it records every request, job, command, and scheduled task: queries, `tracing` spans, log lines, reported errors, and the problems it found in them. Read that record before reasoning from the code.
 

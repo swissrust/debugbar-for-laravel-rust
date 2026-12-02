@@ -93,7 +93,7 @@ impl Store {
         }
     }
 
-    // A debug bar that can't write its files still shows the entries it holds in memory...
+    // A debugbar that can't write its files still shows the entries it holds in memory...
     fn write(&self, entry: &Entry) {
         let Some(directory) = &self.inner.directory else {
             return;

@@ -16,7 +16,7 @@ const HIDDEN_HEADERS: [&str; 5] = ["authorization", "cookie", "set-cookie", "x-c
 const HIDDEN_SESSION_KEYS: [&str; 4] = ["token", "password", "secret", "key"];
 const HIDDEN: &str = "********";
 
-/// Records the request for the debug bar and adds the bar to HTML pages.
+/// Records the request for the debugbar and adds the bar to HTML pages.
 #[middleware]
 pub async fn record_request(
     store: Inject<Store>,

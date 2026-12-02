@@ -1,6 +1,6 @@
 # Fast, Correct Laravel for Rust Applications
 
-A field guide to the mistakes that make a Laravel for Rust application slow or wrong, how to see each one in the debug bar, and how to fix it. Every API named here comes from the documentation of `laravel-rust` 0.1.
+A field guide to the mistakes that make a Laravel for Rust application slow or wrong, how to see each one in the debugbar, and how to fix it. Every API named here comes from the documentation of `laravel-rust` 0.1.
 
 - [Measure first](#measure-first)
 - [Never block the thread](#never-block-the-thread)

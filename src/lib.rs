@@ -1,5 +1,5 @@
 #![warn(missing_docs)]
-//! A debug bar for [Laravel for Rust](https://github.com/laravel/rust-framework) applications.
+//! A debugbar for [Laravel for Rust](https://github.com/laravel/rust-framework) applications.
 //!
 //! The bar sits at the bottom of every HTML page and shows what the request did: an async-aware
 //! timeline of its `tracing` spans, its queries, log lines, and errors, the session, and the

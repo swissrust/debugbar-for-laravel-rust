@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// What the debug bar recorded for one request, job, command, or scheduled task.
+/// What the debugbar recorded for one request, job, command, or scheduled task.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     /// Sorts by start time. A response names its entry's ID in the `x-debugbar-id` header.
