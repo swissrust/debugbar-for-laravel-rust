@@ -80,6 +80,10 @@ claude mcp add --transport http debugbar http://localhost:8000/_debugbar/mcp
 | `get_entry` | One entry, by ID or `latest`, with only the sections asked for. |
 | `get_insights` | The problems found in recent entries, each with its place in the code. |
 
+### A skill for your agent
+
+The repository ships an agent skill that tells a coding agent when to read the bar and how to act on what it finds. Copy [`.agents/skills/debugging-with-debugbar`](https://github.com/swissrust/debugbar-for-laravel-rust/tree/main/.agents/skills/debugging-with-debugbar) into your application's `.agents/skills/` directory, and list it in your `AGENTS.md`.
+
 ## Configuration
 
 | Variable | Default | What it does |

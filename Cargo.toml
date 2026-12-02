@@ -11,6 +11,10 @@ keywords = ["laravel", "debug", "profiler", "tracing", "mcp"]
 categories = ["development-tools::debugging", "development-tools::profiling", "web-programming"]
 include = ["src/**", "public/**", "Cargo.toml", "README.md", "LICENSE.md"]
 
+# The framework's `database` feature only compiles together with a driver, which the application chooses.
+[package.metadata.docs.rs]
+no-default-features = true
+
 [lib]
 name = "debugbar"
 
