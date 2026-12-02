@@ -10,14 +10,26 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use tracing::Instrument;
 
+/// The database the tests run against: in-memory SQLite, or the server that `DEBUGBAR_TEST_DATABASE_URL` names,
+/// such as `postgres://postgres@127.0.0.1/debugbar_test`.
+fn database() -> (&'static str, String) {
+    match std::env::var("DEBUGBAR_TEST_DATABASE_URL") {
+        Ok(url) if url.starts_with("postgres") => ("postgres", url),
+        Ok(url) if url.starts_with("mysql") => ("mysql", url),
+        _ => ("sqlite", "sqlite::memory:".to_owned()),
+    }
+}
+
 fn configure() -> ApplicationBuilder {
+    let (connection, url) = database();
+
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([("APP_DEBUG", "true"), ("DB_CONNECTION", "sqlite")])
-        .with_config(|config, _| {
+        .with_envs([("APP_DEBUG", "true"), ("DB_CONNECTION", connection)])
+        .with_config(move |config, _| {
             config
                 .section_mut::<Database>()
-                .add_connection("sqlite", ConnectionConfig::new("sqlite::memory:"));
+                .add_connection(connection, ConnectionConfig::new(url));
         })
         .with_providers(|providers| {
             providers.add(DebugbarServiceProvider);
@@ -47,7 +59,7 @@ fn create() -> Application {
 async fn work() -> laravel::Result<Json<i64>> {
     tracing::info!(step = "counting", "Doing the work");
 
-    let answer = async { db::query!("SELECT 42").scalar::<i64>().await }
+    let answer = async { db::query!("SELECT CAST(42 AS BIGINT)").scalar::<i64>().await }
         .instrument(tracing::info_span!("build_report", rows = 1))
         .await?
         .unwrap_or_default();
@@ -57,7 +69,7 @@ async fn work() -> laravel::Result<Json<i64>> {
 
 async fn repeated() -> laravel::Result<&'static str> {
     for _ in 0..5 {
-        db::query!("SELECT 1").scalar::<i64>().await?;
+        db::query!("SELECT CAST(1 AS BIGINT)").scalar::<i64>().await?;
     }
 
     Ok("done")
@@ -115,7 +127,7 @@ struct SendReceipt {
 impl SendReceipt {
     async fn handle(self) -> laravel::Result<()> {
         tracing::info!(order = self.order_id, "Sending the receipt");
-        db::query!("SELECT 7").scalar::<i64>().await?;
+        db::query!("SELECT CAST(7 AS BIGINT)").scalar::<i64>().await?;
 
         Ok(())
     }
@@ -172,7 +184,8 @@ async fn a_request_records_its_queries_spans_and_log_lines(app: Application) {
         (&json!("GET"), &json!("/work"), &json!(200))
     );
     assert_eq!(entry["queries"].as_array().map(Vec::len), Some(1));
-    assert_eq!(entry["queries"][0]["sql"], "SELECT 42");
+    assert_eq!(entry["queries"][0]["sql"], "SELECT CAST(42 AS BIGINT)");
+    assert_eq!(entry["queries"][0]["connection"], database().0);
     assert!(
         entry["queries"][0]["location"]
             .as_str()

@@ -1,6 +1,33 @@
 # Debugbar for Laravel for Rust
 
-A debug bar for [Laravel for Rust](https://github.com/laravel/rust-framework) applications. It shows what every request did in a bar at the bottom of each HTML page: an async-aware timeline, queries, log lines, errors, the session, and the Inertia page. It follows Inertia visits and other background requests, profiles jobs, commands, and scheduled tasks, and lets coding agents read all of it over MCP.
+[![crates.io](https://img.shields.io/crates/v/debugbar-for-laravel-rust.svg)](https://crates.io/crates/debugbar-for-laravel-rust)
+[![docs.rs](https://img.shields.io/docsrs/debugbar-for-laravel-rust)](https://docs.rs/debugbar-for-laravel-rust)
+[![tests](https://github.com/swissrust/debugbar-for-laravel-rust/actions/workflows/tests.yml/badge.svg)](https://github.com/swissrust/debugbar-for-laravel-rust/actions/workflows/tests.yml)
+[![license](https://img.shields.io/crates/l/debugbar-for-laravel-rust.svg)](LICENSE.md)
+
+See where every millisecond of a request went. A debug bar for [Laravel for Rust](https://github.com/laravel/rust-framework) that sits at the bottom of each page and shows what the request did: every query, cache hit, and outgoing call on one timeline, with the time your code ran kept apart from the time it waited.
+
+![The debug bar's timeline: a request and its queries as a waterfall, each bar split into time on the thread and time waiting](https://raw.githubusercontent.com/swissrust/debugbar-for-laravel-rust/main/art/timeline.png)
+
+- **Async-aware.** Every span is timed twice: how long it existed, and how long it was actually polled. Slow code and slow I/O stop looking the same.
+- **It tells you what is wrong.** N+1 queries, slow queries, failed operations, and code that blocks its thread are reported with the file and line.
+- **Beyond the request.** Jobs, commands, and scheduled tasks get entries of their own, and a request's background tasks stay attached to it.
+- **Agents read it too.** A built-in [MCP](https://modelcontextprotocol.io) endpoint gives a coding agent the same record you see.
+
+## Contents
+
+- [Installation](#installation)
+- [The tabs](#the-tabs)
+- [Insights](#insights)
+- [Jobs, commands, and background work](#jobs-commands-and-background-work)
+- [Sending values to the bar](#sending-values-to-the-bar)
+- [Counting allocations](#counting-allocations)
+- [Agents](#agents)
+- [Configuration](#configuration)
+- [Production](#production)
+- [Compatibility](#compatibility)
+- [How it works](#how-it-works)
+- [Development](#development)
 
 ## Installation
 
@@ -17,34 +44,62 @@ Application::configure()
     })
 ```
 
+That's all. Open any page of your application with `APP_DEBUG=true`, and the bar is at the bottom. It follows Inertia visits and other background requests on its own.
+
 Applications without a database disable the default `database` feature:
 
 ```toml
-debugbar-for-laravel-rust = { version = "0.2", default-features = false }
+debugbar-for-laravel-rust = { version = "1", default-features = false }
 ```
 
-## What it records
+## The tabs
 
-- **Timeline**: every `tracing` span of the request as a waterfall: queries, cache and Redis operations, outgoing requests, mail, and your own `#[tracing::instrument]` functions. Each bar shows how long the span ran on its thread and how long it waited, which is the difference between slow code and slow I/O.
-- **Insights**: the same query built at the same place five times or more (an N+1 query), slow queries, operations that failed, and code that held its thread without yielding, which stalls every other request on that thread.
-- **Queries**: SQL, connection, duration, and the place in your code that built the query. Bound values show their Rust type; a value appears only when the query binds it with `bind_visible`.
-- **Logs**: every `tracing` event at `debug` and above, with its fields and the place that wrote it.
-- **Errors**: every error Laravel reports, with its context, its causes, and where it was created.
-- **Messages**: values you send yourself (see below).
-- **Cache, HTTP, Mail**: tabs that appear when the request used them.
-- **Inertia**: the page component and each prop's size, largest first.
-- **Request**: the matched route and its handler, the session, and the headers, with cookies, tokens, and secrets hidden.
-- **History**: the most recent entries, which outlive a restart. Pick one as a baseline to compare another against: duration, time on the thread, queries, and allocations.
+A tab appears when the request has something to show in it.
 
-The bar also adds a `Server-Timing` header to every response, so the browser's network panel shows the same totals.
+| Tab | What it shows |
+| --- | --- |
+| **Timeline** | Every `tracing` span as a waterfall: queries, transactions, cache and Redis operations, outgoing requests, mail, and your own `#[tracing::instrument]` functions, nested the way they ran. The bright part of a bar is time on the thread, the grey part is waiting. |
+| **Insights** | What is worth a look, with a link to the place in your code. See [Insights](#insights). |
+| **Queries** | SQL, connection, duration, and the line that built the query, with repeated queries marked. Bound values show their Rust type; a value appears only when the query binds it with `bind_visible`. |
+| **Logs** | Every `tracing` event at `debug` and above, with its fields and the line that wrote it. |
+| **Errors** | Every error Laravel reports, with its context messages, its causes, and where it was created. |
+| **Messages** | Values you [send yourself](#sending-values-to-the-bar). |
+| **Cache**, **HTTP**, **Mail** | The request's cache and Redis operations with hit or miss, outgoing requests with their status, and emails. |
+| **Inertia** | The page component and the size of each prop, largest first. |
+| **Request** | The matched route and its handler, the session, and the headers. Cookies, tokens, and secrets are hidden. |
+| **Compare** | Pin an entry in the history as a baseline, open another, and see what changed: duration, time on the thread, queries, allocations. |
+| **History** | The most recent entries, filtered by kind. They outlive a restart. |
+
+Next to the tabs, the bar shows the request's duration, its time on the thread, its time in the database, and its allocations. Every file location is a link that opens your editor.
+
+Every response also carries a `Server-Timing` header, so the browser's network panel shows the same totals, and an `x-debugbar-id` header that names its entry.
+
+## Insights
+
+| Insight | Reported when |
+| --- | --- |
+| **N+1 query** | The same query is built at the same place five times or more, which is what loading a relationship in a loop looks like. |
+| **Repeated query** | The same query is built at the same place more than once. |
+| **Slow query** | A query takes longer than `DEBUGBAR_SLOW_QUERY_MS`. |
+| **Blocking** | Code holds its thread longer than `DEBUGBAR_BLOCKING_MS` without yielding. On an async runtime that stalls every other request on the same worker, and nothing else will tell you. |
+| **Failed operation** | A query, cache operation, outgoing request, or email fails. |
+
+To find out where blocking code is, wrap the suspect function in a span. The insight then names the span and its line:
+
+```rust
+#[tracing::instrument(skip_all)]
+fn build_summary(orders: &[Order]) -> Summary {
+    // ...
+}
+```
+
+## Jobs, commands, and background work
+
+A job, a console command, or a scheduled task that runs outside a request gets an entry of its own, with its queries, spans, and log lines. Entries are files in `storage/debugbar`, so the bar in your browser also lists what `queue:work` recorded in its own process.
 
 Work that a request starts with `task::background` or `task::spawn` is recorded with the request, even after the response was sent. Work moved to a bare `tokio::spawn` isn't, because nothing ties it to the request.
 
-### Jobs, commands, and scheduled tasks
-
-A job, a console command, or a scheduled task that runs outside a request gets an entry of its own, with its queries, spans, and log lines. Entries are files in `storage/debugbar`, so the bar in the browser also lists what `queue:work` recorded in its own process.
-
-### Sending values to the bar
+## Sending values to the bar
 
 ```rust
 let total = debugbar::dump!(cart.total());
@@ -52,11 +107,19 @@ let total = debugbar::dump!(cart.total());
 debugbar::message("cart", &cart);
 ```
 
-`dump!` shows the expression, its type, and its value, then gives the value back, like `dbg!`. Both do nothing when the bar is off.
+`dump!` shows the expression, its type, and its value in the Messages tab, then gives the value back, like `dbg!`. `message` shows any `Debug` value under a label. Both do nothing when the bar is off.
 
-### Counting allocations
+## Counting allocations
 
 Wrap the global allocator in `src/main.rs`, and the bar shows how many allocations and bytes each request cost:
+
+```rust
+#[cfg(debug_assertions)]
+#[global_allocator]
+static GLOBAL: debugbar::Allocator = debugbar::Allocator::system();
+```
+
+To keep another allocator underneath, wrap it instead:
 
 ```rust
 #[cfg(debug_assertions)]
@@ -64,11 +127,11 @@ Wrap the global allocator in `src/main.rs`, and the bar shows how many allocatio
 static GLOBAL: debugbar::Allocator<mimalloc::MiMalloc> = debugbar::Allocator::new(mimalloc::MiMalloc);
 ```
 
-`debugbar::Allocator::system()` wraps the system allocator instead. Allocations a request makes on another task aren't counted.
+The bar's own bookkeeping is left out of the count. Allocations a request makes on another task aren't counted.
 
 ## Agents
 
-`POST /_debugbar/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over streamable HTTP. Point your coding agent at it, and it reads what the application did instead of guessing:
+`POST /_debugbar/mcp` is a Model Context Protocol server over streamable HTTP. Point your coding agent at it, and it reads what the application did instead of guessing from the source:
 
 ```shell
 claude mcp add --transport http debugbar http://localhost:8000/_debugbar/mcp
@@ -76,15 +139,17 @@ claude mcp add --transport http debugbar http://localhost:8000/_debugbar/mcp
 
 | Tool | What it returns |
 | --- | --- |
+| `get_insights` | The problems found in recent entries, each with its place in the code. |
 | `list_entries` | The most recent requests, jobs, commands, and scheduled tasks. |
 | `get_entry` | One entry, by ID or `latest`, with only the sections asked for. |
-| `get_insights` | The problems found in recent entries, each with its place in the code. |
 
-### A skill for your agent
+The same data is plain JSON at `GET /_debugbar/requests` and `GET /_debugbar/requests/{id}`.
 
-The repository ships an agent skill that tells a coding agent when to read the bar and how to act on what it finds. Copy [`.agents/skills/debugging-with-debugbar`](https://github.com/swissrust/debugbar-for-laravel-rust/tree/main/.agents/skills/debugging-with-debugbar) into your application's `.agents/skills/` directory, and list it in your `AGENTS.md`.
+The repository also ships an agent skill that tells an agent when to read the bar and how to act on what it finds. Copy [`.agents/skills/debugging-with-debugbar`](https://github.com/swissrust/debugbar-for-laravel-rust/tree/main/.agents/skills/debugging-with-debugbar) into your application's `.agents/skills/` directory, and list it in your `AGENTS.md`.
 
 ## Configuration
+
+Everything is optional.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -96,9 +161,52 @@ The repository ships an agent skill that tells a coding agent when to read the b
 | `DEBUGBAR_SLOW_QUERY_MS` | `100` | How long a query may take before it is reported as slow. |
 | `DEBUGBAR_BLOCKING_MS` | `50` | How long code may hold its thread before it is reported as blocking. |
 
-The bar exposes queries, headers, and the session, so keep it off in production. To leave it out of release builds entirely, make it an optional dependency behind a feature of your application, and register the provider under `#[cfg(feature = "...")]`.
+The storage directory gets a `.gitignore` of its own. In tests, entries stay in memory unless `DEBUGBAR_STORAGE` names a directory.
 
-A debug build runs several times slower than a release build, and the bar says so next to its timings.
+## Production
+
+The bar exposes queries, headers, and the session to anyone who can reach the application, so keep it off in production. It is off whenever `APP_DEBUG` is.
+
+To leave it out of release builds entirely, make it an optional dependency behind a feature of your application:
+
+```toml
+[features]
+debugbar = ["dep:debugbar-for-laravel-rust"]
+
+[dependencies]
+debugbar-for-laravel-rust = { version = "1", optional = true }
+```
+
+```rust
+let app = Application::configure();
+
+#[cfg(feature = "debugbar")]
+let app = app.with_providers(|providers| {
+    providers.add(debugbar::DebugbarServiceProvider);
+});
+```
+
+A debug build runs several times slower than a release build, and the bar says so next to its timings. Compare entries with each other rather than with a target in milliseconds.
+
+## Compatibility
+
+| | |
+| --- | --- |
+| Laravel for Rust | `0.1` |
+| Rust | 1.99 or newer |
+| SQLite, PostgreSQL | Tested on every change. |
+| MySQL, MariaDB | Compiles against the driver, but has no test run yet. |
+| No database | Supported with `default-features = false`. |
+
+The bar reads queries through the framework's own query listener, so it works the same on every driver the framework supports.
+
+## How it works
+
+- A `tracing` layer records spans and events. The framework already emits spans for queries, cache operations, outgoing requests, and mail, so the bar needs no collector per subsystem, and your own spans show up beside them.
+- The layer notes each time a span is entered and exited. The sum is the span's time on the thread, and the longest single stretch is what the blocking insight looks at.
+- A middleware wraps the request's future and measures each poll the same way, which gives the request's own totals even with no spans at all.
+- The framework's query listener supplies each query's SQL, bindings, and the line in your code that built it.
+- Entries are written as JSON files, which is how the web server sees what a queue worker recorded.
 
 ## Development
 
@@ -106,4 +214,14 @@ A debug build runs several times slower than a release build, and the bar says s
 cargo test
 ```
 
-`cargo check` on the package alone needs `--no-default-features` or `--tests`, because the framework's `database` feature only compiles together with a driver.
+The tests run against in-memory SQLite. To run them against another database, name it:
+
+```shell
+DEBUGBAR_TEST_DATABASE_URL=postgres://postgres@127.0.0.1/debugbar_test cargo test --test package
+```
+
+`cargo check` on the package alone needs `--no-default-features` or `--tests`, because the framework's `database` feature only compiles together with a driver, which the application chooses.
+
+## License
+
+Debugbar for Laravel for Rust is open-sourced software licensed under the [MIT license](LICENSE.md). It is a community package and is not affiliated with Laravel.

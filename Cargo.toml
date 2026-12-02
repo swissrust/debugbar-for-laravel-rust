@@ -1,6 +1,6 @@
 [package]
 name = "debugbar-for-laravel-rust"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
 description = "A debug bar for Laravel for Rust applications: an async-aware timeline, queries, logs, errors, and profiles of jobs and commands."
@@ -32,4 +32,4 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "0.1", default-features = false, features = ["database-sqlite", "database-postgres", "database-mysql"] }

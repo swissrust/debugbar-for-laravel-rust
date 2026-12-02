@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "debugbar-for-laravel-rust"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "laravel-rust",
@@ -1830,6 +1830,7 @@ dependencies = [
  "sqlx-core",
  "tempfile",
  "thiserror",
+ "time",
  "tokio",
  "tracing",
  "ulid",
