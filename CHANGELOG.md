@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. The package follows [semantic versioning](https://semver.org).
 
+## 1.0.3
+
+Security fixes from an audit of the package.
+
+- Secrets in a request's address were recorded as they were, while the same names were hidden in headers and the session. Query values such as `token`, `signature`, `api_key`, and an OAuth `code` are hidden now, in the path, in `Referer` and `Location`, and in an Inertia page's address. So is a route parameter that is a secret by its name, such as the `{token}` of a password reset.
+- The check that keeps other sites' pages out reads the request's own `Host` header. Behind a proxy the application trusts, the framework takes `X-Forwarded-Host` for the host, which a page in the browser could write. A forwarded host has to be one of the application's own names too.
+- The files under `storage/debugbar` are readable by their owner only.
+
 ## 1.0.2
 
 Security fixes. They matter while the bar is on, which is on a developer's machine.

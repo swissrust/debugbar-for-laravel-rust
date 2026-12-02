@@ -58,6 +58,7 @@ mod config;
 mod entry;
 mod insights;
 mod layer;
+mod local;
 /// The Model Context Protocol endpoint.
 pub mod mcp;
 mod messages;

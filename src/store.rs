@@ -105,8 +105,11 @@ impl Store {
         if !directory.exists() {
             let _ = fs::create_dir_all(directory);
             let _ = fs::write(directory.join(".gitignore"), "*\n");
+            only_for_the_owner(directory, 0o700);
         }
-        let _ = fs::write(file_of(directory, &entry.id), json);
+        let file = file_of(directory, &entry.id);
+        let _ = fs::write(&file, json);
+        only_for_the_owner(&file, 0o600);
     }
 
     /// Picks up the entries that another process wrote, or this one wrote before a restart.
@@ -149,3 +152,14 @@ impl Store {
 fn file_of(directory: &Path, id: &str) -> PathBuf {
     directory.join(format!("{id}.json"))
 }
+
+/// The records hold sessions, headers, and queries: nobody else on the machine reads them.
+#[cfg(unix)]
+fn only_for_the_owner(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
+}
+
+#[cfg(not(unix))]
+fn only_for_the_owner(_path: &std::path::Path, _mode: u32) {}

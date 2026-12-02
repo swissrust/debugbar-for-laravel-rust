@@ -36,6 +36,57 @@ const SECRET_COLUMNS: [&str; 7] = [
 ];
 pub(crate) const HIDDEN: &str = "********";
 
+/// What a query string names when its value lets someone in: the code of an OAuth callback,
+/// the signature of a signed address.
+const SECRET_PARAMETERS: [&str; 4] = ["code", "state", "sig", "otp"];
+
+/// An address without the secrets its query string carries. A signed link, a reset token, or an
+/// API key in an address is as much a secret as one in a header.
+fn without_query_secrets(address: &str) -> String {
+    let Some((before, query)) = address.split_once('?') else {
+        return address.to_owned();
+    };
+    let (query, fragment) = query.split_once('#').unwrap_or((query, ""));
+    let query: Vec<String> = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some((name, _)) if names_a_secret(name) || SECRET_PARAMETERS.contains(&name.to_lowercase().as_str()) => {
+                format!("{name}={HIDDEN}")
+            }
+            _ => pair.to_owned(),
+        })
+        .collect();
+    let fragment = if fragment.is_empty() {
+        String::new()
+    } else {
+        format!("#{fragment}")
+    };
+
+    format!("{before}?{}{fragment}", query.join("&"))
+}
+
+/// Hides the route's parameters that are secrets by their name, such as the `{token}` of a
+/// password reset, in the parameters and in the addresses they are part of.
+fn hide_route_secrets(route: &mut Route, addresses: &mut [&mut String]) {
+    for (name, value) in &mut route.params {
+        if !names_a_secret(name) || value.is_empty() {
+            continue;
+        }
+        for address in addresses.iter_mut() {
+            let (path, rest) = match address.find(['?', '#']) {
+                Some(at) => address.split_at(at),
+                None => (address.as_str(), ""),
+            };
+            let path: Vec<&str> = path
+                .split('/')
+                .map(|segment| if segment == value.as_str() { HIDDEN } else { segment })
+                .collect();
+            **address = format!("{}{rest}", path.join("/"));
+        }
+        *value = HIDDEN.to_owned();
+    }
+}
+
 /// Whether a name tells that its value is a secret.
 fn names_a_secret(name: &str) -> bool {
     let name = name.to_lowercase();
@@ -68,6 +119,7 @@ pub async fn record_request(
         .uri()
         .path_and_query()
         .map_or_else(|| request.path().to_owned(), ToString::to_string);
+    let mut path = without_query_secrets(&path);
     let request_headers = visible(request.headers());
 
     let (response, profile) = Profiled::new(collector.scope(next.run(request))).await;
@@ -78,7 +130,17 @@ pub async fn record_request(
         "server-timing",
         server_timing(duration_ms, profile.busy_ms, &recorded.queries),
     );
-    let (response, inertia) = read_page(response, &collector.id, &config).await?;
+    let (response, mut inertia) = read_page(response, &collector.id, &config).await?;
+    let mut route = recorded.route;
+    if let Some(page) = &mut inertia {
+        page.url = without_query_secrets(&page.url);
+    }
+    if let Some(route) = &mut route {
+        match &mut inertia {
+            Some(page) => hide_route_secrets(route, &mut [&mut path, &mut page.url]),
+            None => hide_route_secrets(route, &mut [&mut path]),
+        }
+    }
 
     let mut entry = Entry {
         id: collector.id.clone(),
@@ -89,7 +151,7 @@ pub async fn record_request(
         started_at: collector.started_at,
         duration_ms,
         profile: Some(profile),
-        route: recorded.route,
+        route,
         session: recorded.session,
         inertia,
         queries: recorded.queries,
@@ -147,7 +209,8 @@ fn visible(headers: &HeaderMap) -> Vec<(String, String)> {
             let value = if HIDDEN_HEADERS.contains(&name.as_str()) || names_a_secret(name.as_str()) {
                 HIDDEN.to_owned()
             } else {
-                String::from_utf8_lossy(value.as_bytes()).into_owned()
+                // `Referer` and `Location` are addresses, with whatever their query carries.
+                without_query_secrets(&String::from_utf8_lossy(value.as_bytes()))
             };
 
             (name.to_string(), value)

@@ -41,6 +41,7 @@ fn configure() -> ApplicationBuilder {
                         .with_header("content-type", "text/html; charset=utf-8")
                 });
                 route.get("/work", work);
+                route.get("/reset/{token}", async || "reset");
                 route.get("/users/{user}/repeated", repeated);
                 route.get("/blocking", blocking);
                 route.get("/dumped", dumped);
@@ -339,6 +340,25 @@ async fn the_session_is_recorded_without_its_secrets(app: Application) {
     assert_eq!(entry["session"]["user"]["name"], "Anna");
     assert_eq!(entry["session"]["user"]["logins"][0]["password"], "********");
     assert_eq!(entry["session"]["user"]["logins"][0]["at"], 1);
+}
+
+#[laravel::test(app = create)]
+async fn an_address_is_recorded_without_its_secrets(app: Application) {
+    app.get("/reset/s3cret-token?signature=abc123&page=2&api_key=k3y")
+        .header("referer", "http://localhost/mail?token=fr0m-mail&tab=1")
+        .await;
+    let entry = app.get("/_debugbar/requests/latest").await.assert_ok().json();
+    let text = entry.to_string();
+
+    assert_eq!(
+        entry["path"],
+        "/reset/********?signature=********&page=2&api_key=********"
+    );
+    assert_eq!(entry["route"]["params"][0][1], "********");
+    assert!(text.contains("tab=1"));
+    for secret in ["s3cret-token", "abc123", "k3y", "fr0m-mail"] {
+        assert!(!text.contains(secret), "{secret} is recorded");
+    }
 }
 
 #[laravel::test(app = create)]
