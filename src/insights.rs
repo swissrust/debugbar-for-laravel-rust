@@ -4,9 +4,12 @@ use crate::entry::{Entry, Insight, InsightKind, Query, Severity};
 
 const N_PLUS_ONE_AT: usize = 5;
 
+/// The durations past which the bar reports a query as slow and code as blocking.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
+    /// How long a query may take, in milliseconds.
     pub slow_query_ms: f64,
+    /// How long code may hold its thread without yielding, in milliseconds.
     pub blocking_ms: f64,
 }
 

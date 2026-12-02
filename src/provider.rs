@@ -12,6 +12,17 @@ use crate::middleware::{inspect_request, record_request};
 use crate::store::Store;
 use crate::{mcp, requests};
 
+/// Registers the bar: its `tracing` layer, middleware, routes, and assets.
+///
+/// It registers nothing unless `DEBUGBAR_ENABLED` is on, which follows `APP_DEBUG` when unset.
+///
+/// ```no_run
+/// use laravel::Application;
+///
+/// Application::configure().with_providers(|providers| {
+///     providers.add(debugbar::DebugbarServiceProvider);
+/// });
+/// ```
 pub struct DebugbarServiceProvider;
 
 impl ServiceProvider for DebugbarServiceProvider {

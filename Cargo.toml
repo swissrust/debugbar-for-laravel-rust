@@ -1,6 +1,6 @@
 [package]
 name = "debugbar-for-laravel-rust"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.99"
 description = "A debug bar for Laravel for Rust applications: an async-aware timeline, queries, logs, errors, and profiles of jobs and commands."
@@ -9,7 +9,7 @@ repository = "https://github.com/swissrust/debugbar-for-laravel-rust"
 readme = "README.md"
 keywords = ["laravel", "debug", "profiler", "tracing", "mcp"]
 categories = ["development-tools::debugging", "development-tools::profiling", "web-programming"]
-include = ["src/**", "public/**", "Cargo.toml", "README.md", "LICENSE.md"]
+include = ["src/**", "public/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
 
 # The framework's `database` feature only compiles together with a driver, which the application chooses.
 [package.metadata.docs.rs]

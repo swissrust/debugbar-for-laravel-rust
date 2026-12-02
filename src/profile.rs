@@ -33,12 +33,14 @@ pub struct Allocator<A = System> {
 }
 
 impl Allocator {
+    /// Counts on top of the system allocator.
     pub const fn system() -> Self {
         Self::new(System)
     }
 }
 
 impl<A> Allocator<A> {
+    /// Counts on top of another allocator, such as mimalloc.
     pub const fn new(inner: A) -> Self {
         Self { inner }
     }

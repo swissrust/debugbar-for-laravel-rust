@@ -23,6 +23,7 @@ struct Inner {
 }
 
 impl Store {
+    /// A store that keeps the newest `capacity` entries, in memory and, with a directory, on disk.
     pub fn new(capacity: usize, limits: Limits, directory: Option<PathBuf>) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -38,6 +39,7 @@ impl Store {
         self.inner.limits
     }
 
+    /// Stores an entry, and drops the oldest one when the store is full.
     pub fn push(&self, entry: Entry) {
         self.write(&entry);
 

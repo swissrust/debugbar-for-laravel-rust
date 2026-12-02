@@ -22,6 +22,7 @@ const SECTIONS: [&str; 10] = [
     "headers",
 ];
 
+/// Answers one JSON-RPC message: `initialize`, `ping`, `tools/list`, or `tools/call`.
 pub async fn store(store: Inject<Store>, request: Request) -> laravel::Result<Response> {
     if is_from_another_site(&request) {
         laravel::abort!(403);

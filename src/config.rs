@@ -1,10 +1,12 @@
 use laravel::config::Section;
 
+/// The bar's configuration, read from the `DEBUGBAR_*` environment variables.
 #[derive(Debug, Clone, Section)]
 pub struct DebugbarConfig {
     /// Follows `APP_DEBUG` when unset.
     #[env("DEBUGBAR_ENABLED")]
     pub enabled: Option<bool>,
+    /// How many recent entries are kept.
     #[env("DEBUGBAR_MAX_REQUESTS", default = 50)]
     pub max_requests: usize,
     /// Where entries are kept on disk, relative to the storage directory. `memory` keeps them in
@@ -19,6 +21,7 @@ pub struct DebugbarConfig {
     /// directory the application runs in, such as inside a container.
     #[env("DEBUGBAR_LOCAL_PATH")]
     pub local_path: Option<String>,
+    /// How long a query may take before the bar reports it as slow.
     #[env("DEBUGBAR_SLOW_QUERY_MS", default = 100)]
     pub slow_query_ms: u64,
     /// How long code may hold its thread without yielding before the bar reports it as blocking.

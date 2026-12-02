@@ -29,6 +29,8 @@ See where every millisecond of a request went. A debug bar for [Laravel for Rust
 - [How it works](#how-it-works)
 - [Development](#development)
 
+New to performance work in Laravel for Rust? Read [Fast, Correct Laravel for Rust Applications](https://github.com/swissrust/debugbar-for-laravel-rust/blob/main/docs/performance.md), a field guide to the common mistakes and how the bar shows each one.
+
 ## Installation
 
 ```shell
