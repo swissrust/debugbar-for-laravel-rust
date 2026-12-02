@@ -162,6 +162,7 @@ Everything is optional.
 | `DEBUGBAR_LOCAL_PATH` | the working directory | The project's directory on your machine, when the application runs somewhere else, such as in a container. |
 | `DEBUGBAR_SLOW_QUERY_MS` | `100` | How long a query may take before it is reported as slow. |
 | `DEBUGBAR_BLOCKING_MS` | `50` | How long code may hold its thread before it is reported as blocking. |
+| `DEBUGBAR_HOSTS` | | Other hosts the bar's records may be read under, separated by commas, such as `shop.test`. `localhost`, IP addresses, and the host of `APP_URL` always may. |
 
 The storage directory gets a `.gitignore` of its own. In tests, entries stay in memory unless `DEBUGBAR_STORAGE` names a directory.
 

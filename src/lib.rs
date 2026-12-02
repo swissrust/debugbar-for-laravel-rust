@@ -52,6 +52,7 @@
 //!
 //! - `database` (default): records queries. Disable it in an application without a database.
 
+mod access;
 mod collector;
 mod config;
 mod entry;

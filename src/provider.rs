@@ -43,11 +43,13 @@ impl ServiceProvider for DebugbarServiceProvider {
         app.routing().assets("debugbar", laravel::embed!("public"));
 
         app.routing().web(|route| {
-            route.get("/_debugbar/requests", requests::index);
-            route.get("/_debugbar/requests/{id}", requests::show);
-            route
-                .post("/_debugbar/mcp", mcp::store)
-                .without_middleware::<PreventRequestForgery>();
+            route.middleware(crate::access::local).group(|route| {
+                route.get("/_debugbar/requests", requests::index);
+                route.get("/_debugbar/requests/{id}", requests::show);
+                route
+                    .post("/_debugbar/mcp", mcp::store)
+                    .without_middleware::<PreventRequestForgery>();
+            });
         });
 
         app.middleware()

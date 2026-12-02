@@ -2,6 +2,15 @@
 
 All notable changes to this package are documented here. The package follows [semantic versioning](https://semver.org).
 
+## 1.0.2
+
+Security fixes. They matter while the bar is on, which is on a developer's machine.
+
+- The bar's records (`/_debugbar/requests` and its MCP endpoint) are only read under the application's own names: `localhost`, an IP address, the host of `APP_URL`, and the hosts in the new `DEBUGBAR_HOSTS`. Before, a page on the internet could point its own name at your machine (DNS rebinding) and read them through your browser. Requests from another site are refused too.
+- Secrets in the session are hidden however deep they are nested, not only at the top.
+- A query that names a secret column, such as `password` or `remember_token`, is recorded without the values it was run with.
+- `Proxy-Authorization`, `X-Api-Key`, and every header whose name tells of a token, a key, a secret, or a signature are hidden.
+
 ## 1.0.1
 
 - Document every public type and field, and add a getting-started guide to the crate's documentation.

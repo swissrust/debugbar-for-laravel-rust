@@ -24,10 +24,6 @@ const SECTIONS: [&str; 10] = [
 
 /// Answers one JSON-RPC message: `initialize`, `ping`, `tools/list`, or `tools/call`.
 pub async fn store(store: Inject<Store>, request: Request) -> laravel::Result<Response> {
-    if is_from_another_site(&request) {
-        laravel::abort!(403);
-    }
-
     let message: Value = request.json()?;
     let Some(id) = message.get("id").cloned() else {
         return Ok(StatusCode::ACCEPTED.into_response());
@@ -56,13 +52,6 @@ pub async fn store(store: Inject<Store>, request: Request) -> laravel::Result<Re
     };
 
     Ok(Json(reply).into_response())
-}
-
-// A page on another site could otherwise read the bar through the visitor's browser...
-fn is_from_another_site(request: &Request) -> bool {
-    request
-        .header("origin")
-        .is_some_and(|origin| origin != request.origin())
 }
 
 fn tools() -> Value {

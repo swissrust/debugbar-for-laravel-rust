@@ -12,9 +12,43 @@ use crate::profile::Profiled;
 use crate::store::Store;
 
 const ID_HEADER: &str = "x-debugbar-id";
-const HIDDEN_HEADERS: [&str; 5] = ["authorization", "cookie", "set-cookie", "x-csrf-token", "x-xsrf-token"];
-const HIDDEN_SESSION_KEYS: [&str; 4] = ["token", "password", "secret", "key"];
-const HIDDEN: &str = "********";
+const HIDDEN_HEADERS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "set-cookie"];
+/// What the name of a header or a session value holds when its value is a secret.
+const SECRET_NAMES: [&str; 7] = [
+    "token",
+    "password",
+    "passwd",
+    "secret",
+    "key",
+    "signature",
+    "credential",
+];
+/// What a query names when one of its values is a secret. Narrower, since `key` is in half of
+/// all SQL.
+const SECRET_COLUMNS: [&str; 7] = [
+    "token",
+    "password",
+    "passwd",
+    "secret",
+    "api_key",
+    "private_key",
+    "credential",
+];
+pub(crate) const HIDDEN: &str = "********";
+
+/// Whether a name tells that its value is a secret.
+fn names_a_secret(name: &str) -> bool {
+    let name = name.to_lowercase();
+
+    SECRET_NAMES.iter().any(|secret| name.contains(secret))
+}
+
+/// Whether a query reads or writes a column that holds secrets.
+pub(crate) fn touches_a_secret(sql: &str) -> bool {
+    let sql = sql.to_lowercase();
+
+    SECRET_COLUMNS.iter().any(|column| sql.contains(column))
+}
 
 /// Records the request for the debugbar and adds the bar to HTML pages.
 #[middleware]
@@ -110,7 +144,7 @@ fn visible(headers: &HeaderMap) -> Vec<(String, String)> {
     headers
         .iter()
         .map(|(name, value)| {
-            let value = if HIDDEN_HEADERS.contains(&name.as_str()) {
+            let value = if HIDDEN_HEADERS.contains(&name.as_str()) || names_a_secret(name.as_str()) {
                 HIDDEN.to_owned()
             } else {
                 String::from_utf8_lossy(value.as_bytes()).into_owned()
@@ -122,15 +156,28 @@ fn visible(headers: &HeaderMap) -> Vec<(String, String)> {
 }
 
 fn without_secrets(mut session: Map<String, Value>) -> Map<String, Value> {
-    for (key, value) in &mut session {
-        let key = key.to_lowercase();
-
-        if HIDDEN_SESSION_KEYS.iter().any(|hidden| key.contains(hidden)) {
-            *value = HIDDEN.into();
-        }
-    }
+    hide_secrets(&mut session);
 
     session
+}
+
+/// Hides secrets however deep they are: a session keeps whole structures.
+fn hide_secrets(values: &mut Map<String, Value>) {
+    for (key, value) in values {
+        if names_a_secret(key) {
+            *value = HIDDEN.into();
+        } else {
+            hide_secrets_within(value);
+        }
+    }
+}
+
+fn hide_secrets_within(value: &mut Value) {
+    match value {
+        Value::Object(values) => hide_secrets(values),
+        Value::Array(values) => values.iter_mut().for_each(hide_secrets_within),
+        _ => {}
+    }
 }
 
 /// Adds the bar to an HTML page, and reads the Inertia page out of the response when it has one.

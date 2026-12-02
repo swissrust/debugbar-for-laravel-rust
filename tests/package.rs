@@ -95,6 +95,10 @@ async fn failing() -> laravel::Result<&'static str> {
 async fn remembered(session: Session) -> &'static str {
     session.put("cart", 3);
     session.put("api_token", "secret-value");
+    session.put(
+        "user",
+        serde_json::json!({ "name": "Anna", "logins": [{ "password": "hunter2", "at": 1 }] }),
+    );
 
     "done"
 }
@@ -332,6 +336,9 @@ async fn the_session_is_recorded_without_its_secrets(app: Application) {
 
     assert_eq!(entry["session"]["cart"], 3);
     assert_eq!(entry["session"]["api_token"], "********");
+    assert_eq!(entry["session"]["user"]["name"], "Anna");
+    assert_eq!(entry["session"]["user"]["logins"][0]["password"], "********");
+    assert_eq!(entry["session"]["user"]["logins"][0]["at"], 1);
 }
 
 #[laravel::test(app = create)]
@@ -390,7 +397,56 @@ async fn agents_read_the_bar_over_mcp(app: Application) {
         .header("origin", "https://evil.example")
         .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
         .await
-        .assert_forbidden();
+        .assert_not_found();
+}
+
+fn known_as_shop() -> Application {
+    configure()
+        .with_envs([
+            ("APP_URL", "http://shop.test"),
+            ("DEBUGBAR_HOSTS", "shop.internal, other.test"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = known_as_shop)]
+async fn the_records_are_only_read_under_the_application_s_own_names(app: Application) {
+    app.get("/page").await.assert_ok();
+
+    // A page that points its own name at this machine, and one that asks from its own site.
+    app.get("/_debugbar/requests")
+        .header("host", "attacker.example")
+        .await
+        .assert_not_found();
+    app.get("/_debugbar/requests/latest")
+        .header("host", "localhost.attacker.example:8000")
+        .await
+        .assert_not_found();
+    app.get("/_debugbar/requests")
+        .header("sec-fetch-site", "cross-site")
+        .await
+        .assert_not_found();
+    app.get("/_debugbar/requests")
+        .header("origin", "https://attacker.example")
+        .await
+        .assert_not_found();
+
+    app.get("/_debugbar/requests")
+        .header("host", "localhost:8000")
+        .await
+        .assert_ok();
+    app.get("/_debugbar/requests")
+        .header("host", "127.0.0.1:8000")
+        .await
+        .assert_ok();
+    app.get("/_debugbar/requests")
+        .header("host", "shop.test")
+        .await
+        .assert_ok();
+    app.get("/_debugbar/requests")
+        .header("host", "shop.internal:8000")
+        .await
+        .assert_ok();
 }
 
 #[laravel::test]

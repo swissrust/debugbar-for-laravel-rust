@@ -21,6 +21,10 @@ pub struct DebugbarConfig {
     /// directory the application runs in, such as inside a container.
     #[env("DEBUGBAR_LOCAL_PATH")]
     pub local_path: Option<String>,
+    /// Other hosts the bar's records may be read under, separated by commas, such as
+    /// `shop.test`. `localhost`, IP addresses, and the host of `APP_URL` always may.
+    #[env("DEBUGBAR_HOSTS")]
+    pub hosts: Option<String>,
     /// How long a query may take before the bar reports it as slow.
     #[env("DEBUGBAR_SLOW_QUERY_MS", default = 100)]
     pub slow_query_ms: u64,

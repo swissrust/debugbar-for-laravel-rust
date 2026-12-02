@@ -167,10 +167,16 @@ pub(crate) fn record_query(query: &laravel::db::QueryInfo) {
     }
 
     let duration_ms = query.elapsed.as_secs_f64() * 1000.0;
+    // Which binding belongs to which column isn't known here, so a query that names a secret
+    // column shows none of its values.
+    let touches_a_secret = crate::middleware::touches_a_secret(&query.sql);
     let bindings = query
         .bindings
         .iter()
-        .map(|binding| binding.value.clone().unwrap_or_else(|| binding.type_name.to_owned()))
+        .map(|binding| match touches_a_secret {
+            true => crate::middleware::HIDDEN.to_owned(),
+            false => binding.value.clone().unwrap_or_else(|| binding.type_name.to_owned()),
+        })
         .collect();
 
     collector.add_query(Query {
