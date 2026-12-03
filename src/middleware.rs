@@ -2,7 +2,6 @@ use axum::body::{Body, to_bytes};
 use laravel::config::Section;
 use laravel::container::Inject;
 use laravel::http::{HeaderMap, Next, Request, Response, header, middleware};
-use laravel::routing::CurrentRoute;
 use serde_json::{Map, Value};
 
 use crate::collector::Collector;
@@ -176,7 +175,7 @@ pub async fn inspect_request(request: Request, next: Next) -> Response {
         return next.run(request).await;
     };
 
-    let route = request.extension::<CurrentRoute>().map(|route| Route {
+    let route = request.current_route().map(|route| Route {
         uri: route.uri().to_owned(),
         handler: route.handler().to_owned(),
         params: route.params().to_vec(),

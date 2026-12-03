@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. The package follows [semantic versioning](https://semver.org).
 
+## 1.0.4
+
+- Works with Laravel for Rust 0.1.5, which keeps the matched route in a new place: the bar shows each request's route, its parameters, and its handler again.
+
 ## 1.0.3
 
 Security fixes from an audit of the package.
