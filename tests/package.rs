@@ -1,161 +1,8 @@
-use debugbar::DebugbarServiceProvider;
-use laravel::config::database::{ConnectionConfig, Database};
-use laravel::db;
-use laravel::foundation::ApplicationBuilder;
-use laravel::http::Json;
-use laravel::queue::{Queueable, job};
-use laravel::session::Session;
-use laravel::task;
+mod common;
+
+use common::*;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use tracing::Instrument;
-
-/// The database the tests run against: in-memory SQLite, or the server that `DEBUGBAR_TEST_DATABASE_URL` names,
-/// such as `postgres://postgres@127.0.0.1/debugbar_test`.
-fn database() -> (&'static str, String) {
-    match std::env::var("DEBUGBAR_TEST_DATABASE_URL") {
-        Ok(url) if url.starts_with("postgres") => ("postgres", url),
-        Ok(url) if url.starts_with("mysql") => ("mysql", url),
-        _ => ("sqlite", "sqlite::memory:".to_owned()),
-    }
-}
-
-fn configure() -> ApplicationBuilder {
-    let (connection, url) = database();
-
-    Application::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([("APP_DEBUG", "true"), ("DB_CONNECTION", connection)])
-        .with_config(move |config, _| {
-            config
-                .section_mut::<Database>()
-                .add_connection(connection, ConnectionConfig::new(url));
-        })
-        .with_providers(|providers| {
-            providers.add(DebugbarServiceProvider);
-        })
-        .with_routing(|routing, _| {
-            routing.web(|route| {
-                route.get("/page", async || {
-                    laravel::http::Response::new("<html><body><h1>Page</h1></body></html>")
-                        .with_header("content-type", "text/html; charset=utf-8")
-                });
-                route.get("/work", work);
-                route.get("/reset/{token}", async || "reset");
-                route.get("/users/{user}/repeated", repeated);
-                route.get("/blocking", blocking);
-                route.get("/dumped", dumped);
-                route.get("/failing", failing);
-                route.get("/remembered", remembered);
-                route.get("/inertia", inertia_visit);
-                route.get("/background", background);
-            });
-        })
-}
-
-fn create() -> Application {
-    configure().create()
-}
-
-async fn work() -> laravel::Result<Json<i64>> {
-    tracing::info!(step = "counting", "Doing the work");
-
-    let answer = async { db::query!("SELECT CAST(42 AS BIGINT)").scalar::<i64>().await }
-        .instrument(tracing::info_span!("build_report", rows = 1))
-        .await?
-        .unwrap_or_default();
-
-    Ok(Json(answer))
-}
-
-async fn repeated() -> laravel::Result<&'static str> {
-    for _ in 0..5 {
-        db::query!("SELECT CAST(1 AS BIGINT)").scalar::<i64>().await?;
-    }
-
-    Ok("done")
-}
-
-async fn blocking() -> &'static str {
-    std::thread::sleep(std::time::Duration::from_millis(80));
-
-    "done"
-}
-
-async fn dumped() -> &'static str {
-    let total = debugbar::dump!(40 + 2);
-    debugbar::message("cart", ("total", total));
-
-    "done"
-}
-
-async fn failing() -> laravel::Result<&'static str> {
-    Err(laravel::Error::msg("the payment gateway timed out"))
-}
-
-async fn remembered(session: Session) -> &'static str {
-    session.put("cart", 3);
-    session.put("api_token", "secret-value");
-    session.put(
-        "user",
-        serde_json::json!({ "name": "Anna", "logins": [{ "password": "hunter2", "at": 1 }] }),
-    );
-
-    "done"
-}
-
-async fn inertia_visit() -> laravel::http::Response {
-    let page = json!({ "component": "Posts/Index", "url": "/inertia", "version": "1", "props": { "posts": [1, 2, 3], "title": "Posts" } });
-
-    laravel::http::Response::new(page.to_string())
-        .with_header("content-type", "application/json")
-        .with_header("x-inertia", "true")
-}
-
-async fn background() -> laravel::Result<&'static str> {
-    task::background(async {
-        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-        tracing::info!("Finished after the response");
-
-        Ok(())
-    })?;
-
-    Ok("done")
-}
-
-#[derive(Queueable)]
-struct SendReceipt {
-    order_id: i64,
-}
-
-#[job]
-impl SendReceipt {
-    async fn handle(self) -> laravel::Result<()> {
-        tracing::info!(order = self.order_id, "Sending the receipt");
-        db::query!("SELECT CAST(7 AS BIGINT)").scalar::<i64>().await?;
-
-        Ok(())
-    }
-}
-
-async fn entry_of(app: &Application, path: &str) -> Value {
-    let response = app.get(path).await;
-    let id = response
-        .header("x-debugbar-id")
-        .expect("the response names its entry")
-        .to_owned();
-
-    app.get(format!("/_debugbar/requests/{id}")).await.assert_ok().json()
-}
-
-fn kinds_of(insights: &Value) -> Vec<&str> {
-    insights
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|insight| insight["kind"].as_str())
-        .collect()
-}
 
 #[laravel::test(app = create)]
 async fn html_pages_get_the_debug_bar(app: Application) {
@@ -169,89 +16,6 @@ async fn html_pages_get_the_debug_bar(app: Application) {
     assert!(response.header("x-debugbar-id").is_some());
 
     app.get("/vendor/debugbar/debugbar.js").await.assert_ok();
-}
-
-#[laravel::test(app = create)]
-async fn a_request_records_its_queries_spans_and_log_lines(app: Application) {
-    let _logging = app.init_logging().expect("logging starts once in this test binary");
-
-    let response = app.get("/work").await;
-    response.assert_ok().assert_dont_see("debugbar.js");
-    let id = response
-        .header("x-debugbar-id")
-        .expect("the response names its entry")
-        .to_owned();
-
-    let entry = app.get(format!("/_debugbar/requests/{id}")).await.assert_ok().json();
-
-    assert_eq!(
-        (&entry["method"], &entry["path"], &entry["status"]),
-        (&json!("GET"), &json!("/work"), &json!(200))
-    );
-    assert_eq!(entry["queries"].as_array().map(Vec::len), Some(1));
-    assert_eq!(entry["queries"][0]["sql"], "SELECT CAST(42 AS BIGINT)");
-    assert_eq!(entry["queries"][0]["connection"], database().0);
-    assert!(
-        entry["queries"][0]["location"]
-            .as_str()
-            .is_some_and(|location| location.contains("tests/package.rs"))
-    );
-    assert!(entry["logs"].as_array().is_some_and(|logs| {
-        logs.iter()
-            .any(|log| log["message"] == "Doing the work" && log["fields"]["step"] == "counting")
-    }));
-
-    let spans = entry["spans"].as_array().expect("the entry lists its spans");
-    let report = spans
-        .iter()
-        .find(|span| span["name"] == "build_report")
-        .expect("the application's own span is recorded");
-    let query = spans
-        .iter()
-        .find(|span| span["kind"] == "db_query")
-        .expect("the query's span is recorded");
-    assert_eq!(report["fields"]["rows"], 1);
-    assert_eq!(query["name"], "SELECT");
-    assert_eq!(query["parent"], report["id"]);
-    assert!(
-        query["location"]
-            .as_str()
-            .is_some_and(|location| location.contains("tests/package.rs")),
-        "a query's span points at the application's code"
-    );
-    assert!(report["duration_ms"].as_f64() >= query["duration_ms"].as_f64());
-
-    let job_runs_outside_a_request = SendReceipt { order_id: 7 }.dispatch().await;
-    job_runs_outside_a_request.expect("the sync queue runs the job");
-    let history = app.get("/_debugbar/requests").await.json();
-    let job = history
-        .as_array()
-        .and_then(|entries| entries.iter().find(|entry| entry["kind"] == "job"))
-        .expect("a job outside a request gets an entry of its own");
-    assert_eq!(
-        (&job["method"], &job["queries"], &job["logs"]),
-        (&json!("JOB"), &json!(1), &json!(1))
-    );
-    assert!(job["path"].as_str().is_some_and(|name| name.contains("SendReceipt")));
-
-    let response = app.get("/background").await;
-    let id = response
-        .header("x-debugbar-id")
-        .expect("the response names its entry")
-        .to_owned();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    let entry = app.get(format!("/_debugbar/requests/{id}")).await.json();
-    assert!(
-        entry["logs"]
-            .as_array()
-            .is_some_and(|logs| logs.iter().any(|log| log["message"] == "Finished after the response")),
-        "a background task's log lines reach the request that started it"
-    );
-    assert!(
-        entry["spans"]
-            .as_array()
-            .is_some_and(|spans| spans.iter().any(|span| span["name"] == "background"))
-    );
 }
 
 #[laravel::test(app = create)]
@@ -285,7 +49,7 @@ async fn the_same_query_in_a_loop_is_reported_as_n_plus_one(app: Application) {
     assert!(
         entry["insights"][0]["location"]
             .as_str()
-            .is_some_and(|location| location.contains("tests/package.rs"))
+            .is_some_and(|location| location.contains("tests/common/mod.rs"))
     );
     assert_eq!(kinds_of(&entry_of(&app, "/work").await["insights"]), Vec::<&str>::new());
 }
@@ -314,7 +78,7 @@ async fn dumped_values_appear_as_messages(app: Application) {
     assert!(
         entry["messages"][1]["location"]
             .as_str()
-            .is_some_and(|location| location.contains("tests/package.rs"))
+            .is_some_and(|location| location.contains("tests/common/mod.rs"))
     );
 }
 
@@ -327,7 +91,7 @@ async fn a_failed_request_records_its_error(app: Application) {
     assert!(
         entry["exceptions"][0]["location"]
             .as_str()
-            .is_some_and(|location| location.contains("tests/package.rs"))
+            .is_some_and(|location| location.contains("tests/common/mod.rs"))
     );
 }
 
