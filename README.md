@@ -9,10 +9,48 @@ See where every millisecond of a request went. A debugbar for [Laravel for Rust]
 
 ![The debugbar's timeline: a request and its queries as a waterfall, each bar split into time on the thread and time waiting](https://raw.githubusercontent.com/swissrust/debugbar-for-laravel-rust/main/art/timeline.png)
 
+Say the orders page takes 900 ms on your machine and you don't know why. Its handler loads twenty orders, and then the customer of each:
+
+```rust
+// src/http/handlers/orders.rs
+let orders = db::query!("SELECT id, customer_id FROM orders ORDER BY id DESC LIMIT 20")
+    .select()
+    .await?;
+
+for order in &orders {
+    let customer_id: i64 = order.try_get("customer_id")?;
+    let name = db::query!("SELECT name FROM customers WHERE id = {customer_id}")
+        .scalar::<String>()
+        .await?;
+    // ...
+}
+```
+
+Open the page, and the bar is at its bottom. Its **Queries** tab lists 21 queries, twenty of them marked `ran 20 times from this place`, and its **Insights** tab has one row that says what is wrong with them, and where:
+
+```text
+n plus one   The same query ran 20 times: SELECT name FROM customers   src/http/handlers/orders.rs:13:20
+             WHERE id = ?. This looks like an N+1 query: load the
+             records in one query instead.
+```
+
+The location is the file, line, and column of the `db::query!` that built the query. The bar shows SQL as it was sent, so the placeholder is `?` on SQLite and MySQL, and `$1` on PostgreSQL.
+
+Click the location and your editor opens at that line. Pin the request as a baseline, load the customers in one query, reload the page, and the **Compare** tab shows what changed: duration, time on the thread, queries.
+
 - **Async-aware.** Every span is timed twice: how long it existed, and how long it was actually polled. Slow code and slow I/O stop looking the same.
 - **It tells you what is wrong.** N+1 queries, slow queries, failed operations, and code that blocks its thread are reported with the file and line.
 - **Beyond the request.** Jobs, commands, and scheduled tasks get entries of their own, and a request's background tasks stay attached to it.
 - **Agents read it too.** A built-in [MCP](https://modelcontextprotocol.io) endpoint gives a coding agent the same record you see.
+
+The bar is a tool for development. It shows queries, headers, and the session of one request to whoever can reach the application, and it is off whenever `APP_DEBUG` is: see [Production](#production). Pick by the question you have:
+
+| Your question | Package | Where it runs |
+| --- | --- | --- |
+| Why is the page I am working on slow, and which line is it? | **Debugbar** | Development: one request in depth |
+| What did the application do at about three, and why did that job fail? | [Mini Scope](https://github.com/swissrust/mini-scope-for-laravel-rust) | Development and production: every request, job, and command of the last 24 hours |
+| Is the application getting slower, blocking its threads, or leaking memory? | [Monitor](https://github.com/swissrust/monitor-for-laravel-rust) | Production: numbers per minute and per route |
+| How many people visit, from where, and which pages do they read? | [Analytics](https://github.com/swissrust/analytics-for-laravel-rust) | Production: visitors, not requests |
 
 ## Contents
 
@@ -80,8 +118,8 @@ Every response also carries a `Server-Timing` header, so the browser's network p
 
 | Insight | Reported when |
 | --- | --- |
-| **N+1 query** | The same query is built at the same place five times or more, which is what loading a relationship in a loop looks like. |
-| **Repeated query** | The same query is built at the same place more than once. |
+| **N+1 query** | The same read query is built at the same place five times or more, which is what loading a relationship in a loop looks like. |
+| **Repeated query** | The same read query is built at the same place two to four times. |
 | **Slow query** | A query takes longer than `DEBUGBAR_SLOW_QUERY_MS`. |
 | **Blocking** | Code holds its thread longer than `DEBUGBAR_BLOCKING_MS` without yielding. On an async runtime that stalls every other request on the same worker, and nothing else will tell you. |
 | **Failed operation** | A query, cache operation, outgoing request, or email fails. |
@@ -110,6 +148,19 @@ debugbar::message("cart", &cart);
 ```
 
 `dump!` shows the expression, its type, and its value in the Messages tab, then gives the value back, like `dbg!`. `message` shows any `Debug` value under a label. Both do nothing when the bar is off.
+
+For the two lines above, the Messages tab has two rows. Each shows the label, the value as `{:#?}` prints it, the type (for `dump!` only), and the file and line:
+
+```text
+cart.total()   4200                  i64   src/http/handlers/cart.rs:16
+cart           Cart {                      src/http/handlers/cart.rs:18
+                   customer_id: 7,
+                   prices: [
+                       1200,
+                       3000,
+                   ],
+               }
+```
 
 ## Counting allocations
 
@@ -144,6 +195,46 @@ claude mcp add --transport http debugbar http://localhost:8000/_debugbar/mcp
 | `get_insights` | The problems found in recent entries, each with its place in the code. |
 | `list_entries` | The most recent requests, jobs, commands, and scheduled tasks. |
 | `get_entry` | One entry, by ID or `latest`, with only the sections asked for. |
+
+Asked *why is the orders page slow?*, the agent loads the page, calls `get_insights`, and gets the entry with what was found in it:
+
+```json
+[
+  {
+    "id": "000661bfd5a0c8da-14919-0",
+    "kind": "request",
+    "method": "GET",
+    "path": "/orders",
+    "insights": [
+      {
+        "kind": "n_plus_one",
+        "severity": "warning",
+        "message": "The same query ran 20 times: SELECT name FROM customers WHERE id = ?. This looks like an N+1 query: load the records in one query instead.",
+        "location": "src/http/handlers/orders.rs:13:20"
+      }
+    ],
+    "exceptions": []
+  }
+]
+```
+
+It then reads the queries with `get_entry` (`id: "latest"`, `sections: ["queries"]`). Each of the twenty looks like this, here on SQLite:
+
+```json
+{
+  "connection": "sqlite",
+  "driver": "sqlite",
+  "sql": "SELECT name FROM customers WHERE id = ?",
+  "bindings": ["core::option::Option<i64>"],
+  "duration_ms": 0.074125,
+  "start_ms": 0.465167,
+  "location": "src/http/handlers/orders.rs:13:20",
+  "read": true,
+  "in_transaction": false
+}
+```
+
+The agent fixes the handler, loads the page again, and checks that the insight is gone.
 
 The same data is plain JSON at `GET /_debugbar/requests` and `GET /_debugbar/requests/{id}`.
 
