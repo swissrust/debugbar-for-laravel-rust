@@ -89,7 +89,7 @@ That's all. Open any page of your application with `APP_DEBUG=true`, and the bar
 Applications without a database disable the default `database` feature:
 
 ```toml
-debugbar-for-laravel-rust = { version = "1", default-features = false }
+debugbar-for-laravel-rust = { version = "2", default-features = false }
 ```
 
 ## The tabs
@@ -268,7 +268,7 @@ To leave it out of release builds entirely, make it an optional dependency behin
 debugbar = ["dep:debugbar-for-laravel-rust"]
 
 [dependencies]
-debugbar-for-laravel-rust = { version = "1", optional = true }
+debugbar-for-laravel-rust = { version = "2", optional = true }
 ```
 
 ```rust
